@@ -78,6 +78,8 @@ type Options struct {
 	OnPage func(records int)
 	// OnSkip is called when a status in the stream's skip_on ends the fetch.
 	OnSkip func(status int)
+	// OnSkipped is called with the response a skip_on status dropped, secrets masked.
+	OnSkipped func(err *HTTPError)
 	// StopAfter is asked after every non-empty page whether to stop paging.
 	StopAfter func(page []Record) bool
 	// MaxPages caps the requests of one call; 0 means no cap.
@@ -255,6 +257,11 @@ func (c *Client) fetch(ctx context.Context, s *config.Stream, o Options) ([]Reco
 			if errors.As(err, &he) && slices.Contains(s.SkipOn, he.Status) {
 				if o.OnSkip != nil {
 					o.OnSkip(he.Status)
+				}
+				if o.OnSkipped != nil {
+					shown := *he
+					shown.URL, shown.Body = c.scrubText(he.URL), c.scrubText(he.Body)
+					o.OnSkipped(&shown)
 				}
 				return all, nil
 			}

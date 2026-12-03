@@ -1227,3 +1227,73 @@ func TestAddStreamFormUsesPickers(t *testing.T) {
 		t.Fatalf("update key: %q", s.UpdateKey)
 	}
 }
+
+// A preview names the responses skip_on dropped.
+func TestPreviewReportsSkips(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/events":
+			json.NewEncoder(w).Encode([]map[string]any{{"id": 1, "deviceId": 7}, {"id": 2, "deviceId": 8}, {"id": 3, "deviceId": 9}})
+		case "/devices/8":
+			json.NewEncoder(w).Encode(map[string]any{"deviceId": 8, "name": "b"})
+		default:
+			http.Error(w, "no such device", http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	opts := testHome(t)
+	raw, _ := config.LoadConnectionsRaw(opts.Connections)
+	raw.Conn["API"] = &config.Conn{Type: "api", BaseURL: srv.URL}
+	config.WriteConnections(opts.Connections, raw)
+	os.WriteFile(filepath.Join(config.ReplicationsDir(opts.Home), "jp.toml"), []byte(`source = "API"
+target = "TGT"
+[streams.events]
+path = "/events"
+[streams.some]
+path = "/devices/{events.deviceId}"
+for_each = "events"
+skip_on = [404]
+[streams.none]
+path = "/device/{events.deviceId}"
+for_each = "events"
+skip_on = [404]
+[streams.single]
+path = "/nothing"
+skip_on = [404]
+`), 0o644)
+	r := readRep(t, opts, "jp")
+	open := func(name string) *explorer {
+		for _, s := range r.Resolved {
+			if s.Name == name {
+				e, err := newStreamExplorer(opts, "API", s)
+				if err != nil {
+					t.Fatal(err)
+				}
+				run(e, e.start())
+				return e
+			}
+		}
+		t.Fatalf("no stream %s", name)
+		return nil
+	}
+	e := open("some")
+	if len(e.rows) != 1 || e.parentsNote != "3 of 3 events · 2 skipped: 404" || e.note != "" {
+		t.Fatalf("some: %d rows, parents %q, note %q, err %q", len(e.rows), e.parentsNote, e.note, e.fetchErr)
+	}
+	e = open("none")
+	if len(e.rows) != 0 || e.parentsNote != "3 of 3 events · 3 skipped: 404" {
+		t.Fatalf("none: %d rows, parents %q, err %q", len(e.rows), e.parentsNote, e.fetchErr)
+	}
+	for _, want := range []string{"skipped: GET ", "/device/7", "HTTP 404", "no such device"} {
+		if !strings.Contains(e.note, want) {
+			t.Errorf("none: note %q lacks %q", e.note, want)
+		}
+	}
+	if screen := strings.Join(plain(e.view(140, 20)), "\n"); !strings.Contains(screen, "3 skipped: 404") || !strings.Contains(screen, "/device/7") {
+		t.Errorf("none: not on screen:\n%s", screen)
+	}
+	e = open("single")
+	if e.parentsNote != "1 skipped: 404" || !strings.Contains(e.note, "/nothing: HTTP 404") {
+		t.Fatalf("single: parents %q, note %q", e.parentsNote, e.note)
+	}
+}

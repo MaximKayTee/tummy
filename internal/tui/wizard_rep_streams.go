@@ -313,13 +313,13 @@ func (w *repWizard) sample() tea.Cmd {
 			sample, err = forEachRun(ctx, client, spec, *parent, 1, nil)
 			recs = sample.recs
 		} else {
-			recs, err = client.FetchWith(ctx, &spec, api.Options{MaxPages: 1})
+			recs, err = client.FetchWith(ctx, &spec, api.Options{MaxPages: 1, OnSkipped: sample.skips.add})
 		}
 		if err != nil {
 			return sampleMsg{Err: err}
 		}
 		cols, _ := engine.Tabulate(recs)
-		msg := sampleMsg{Cols: cols, Records: len(recs)}
+		msg := sampleMsg{Cols: cols, Records: len(recs), Skipped: sample.skips.note()}
 		if len(sample.parentCols) > 0 {
 			msg.Parent = &parentColsMsg{Parent: spec.ForEach, Cols: sample.parentCols}
 		}

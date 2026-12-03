@@ -62,6 +62,7 @@ type tableColsMsg struct {
 type sampleMsg struct {
 	Cols    []db.Column
 	Records int
+	Skipped string         // responses skip_on dropped: "3 skipped: 404"
 	Parent  *parentColsMsg // for_each: the parent's columns
 	Err     error
 }
@@ -570,6 +571,9 @@ func (w *repWizard) own(msg tea.Msg) (wizResult, tea.Cmd) {
 		}
 		w.stream = w.streamFormKinds(sd, names, kinds)
 		w.stream.note = fmt.Sprintf("sample: %s, %s", txt.Plural(int64(msg.Records), "record"), txt.Plural(int64(len(names)), "column"))
+		if msg.Skipped != "" {
+			w.stream.note += ", " + msg.Skipped
+		}
 		if fl := w.stream.field(focused); fl != nil {
 			w.stream.focused = fl
 		}

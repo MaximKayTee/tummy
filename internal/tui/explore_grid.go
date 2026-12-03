@@ -841,9 +841,11 @@ func (e *explorer) previewHead(width int) string {
 	}
 	if len(e.cols) > 0 {
 		parts = append(parts, sDim.Render(e.rowsText()))
-		if e.parentsNote != "" {
-			parts = append(parts, sDim.Render(e.parentsNote))
-		}
+	}
+	if e.parentsNote != "" { // shown without rows too: every parent skipped
+		parts = append(parts, sDim.Render(e.parentsNote))
+	}
+	if len(e.cols) > 0 {
 		parts = append(parts, sDim.Render(fmt.Sprintf("%d/%d columns", len(e.tickedCols()), len(e.cols))))
 	}
 	if b := e.boundText(); b != "" {

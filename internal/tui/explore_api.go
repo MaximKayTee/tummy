@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 
@@ -137,18 +138,20 @@ func (e *explorer) apiFetch(spec config.Stream, n int) func() previewMsg {
 		msg := previewMsg{Total: -1}
 		var recs []api.Record
 		var keys []string
+		var skips skipLog
 		if parent != nil {
 			var s forEachResult
 			s, err = forEachRun(ctx, client, spec, *parent, n, &keys)
-			recs, msg.Parents, msg.Complete = s.recs, s.parents, s.complete
+			recs, msg.Parents, msg.Complete, skips = s.recs, s.parents, s.complete, s.skips
 			if len(s.parentCols) > 0 {
 				msg.ParentCols = &parentColsMsg{Parent: spec.ForEach, Cols: s.parentCols}
 			}
 		} else {
 			pages := 0
-			recs, err = client.FetchWith(ctx, &spec, api.Options{Vars: vars, MaxPages: n, Keys: &keys, OnPage: func(int) { pages++ }})
+			recs, err = client.FetchWith(ctx, &spec, api.Options{Vars: vars, MaxPages: n, Keys: &keys, OnPage: func(int) { pages++ }, OnSkipped: skips.add})
 			recs = withAdded(recs, spec.AddColumns, vars)
 			msg.Complete = pages < n || spec.Paginate == ""
+			msg.Parents = skips.note()
 		}
 		if err != nil {
 			msg.Err = err
@@ -163,6 +166,9 @@ func (e *explorer) apiFetch(spec config.Stream, n int) func() previewMsg {
 			msg.Note, msg.Keys = responseKeys(ctx, client, spec, vars)
 		case spec.Records == "" && len(recs) == 1:
 			msg.Keys = recordKeys(recs[0], keys) // the response is one object: offer its arrays
+		}
+		if len(recs) == 0 && skips.n > 0 {
+			msg.Note = txt.Clean("skipped: " + skips.first)
 		}
 		msg.Cols, msg.Rows = engine.Tabulate(recs, append(keys, addedKeys(spec.AddColumns)...)...)
 		return msg
@@ -314,6 +320,7 @@ const forEachParents = 3 // parents a for_each preview runs for, per batch
 // many, and whether that was all.
 type forEachResult struct {
 	recs       []api.Record
+	skips      skipLog
 	parents    string
 	parentCols []string // the parent's record keys, in response order
 	complete   bool
@@ -347,7 +354,7 @@ func forEachRun(ctx context.Context, client *api.Client, spec, parent config.Str
 			}
 		}
 		pages := 0
-		recs, err := client.FetchWith(ctx, &spec, api.Options{Vars: vars, MaxPages: n, Keys: keys, OnPage: func(int) { pages++ }})
+		recs, err := client.FetchWith(ctx, &spec, api.Options{Vars: vars, MaxPages: n, Keys: keys, OnPage: func(int) { pages++ }, OnSkipped: out.skips.add})
 		if err != nil {
 			if tried == 0 {
 				return forEachResult{}, err
@@ -363,8 +370,45 @@ func forEachRun(ctx context.Context, client *api.Client, spec, parent config.Str
 		of += "+" // the parent has further pages
 	}
 	out.parents = fmt.Sprintf("%d of %s %s", tried, of, spec.ForEach)
+	if note := out.skips.note(); note != "" {
+		out.parents += " · " + note
+	}
 	out.complete = tried == len(parents) && !more && !strings.HasSuffix(of, "+")
 	return out, nil
+}
+
+// skipLog counts the responses skip_on dropped and keeps the first.
+type skipLog struct {
+	n        int
+	byStatus map[int]int
+	first    string // method, URL, status and the start of the body
+}
+
+func (s *skipLog) add(he *api.HTTPError) {
+	if s.byStatus == nil {
+		s.byStatus = map[int]int{}
+	}
+	if s.n == 0 {
+		s.first = he.Error()
+	}
+	s.n++
+	s.byStatus[he.Status]++
+}
+
+// note is "3 skipped: 404", or "3 skipped: 404 ×2, 410" with more than one status.
+func (s skipLog) note() string {
+	if s.n == 0 {
+		return ""
+	}
+	statuses := slices.Sorted(maps.Keys(s.byStatus))
+	parts := make([]string, len(statuses))
+	for i, st := range statuses {
+		parts[i] = strconv.Itoa(st)
+		if len(statuses) > 1 && s.byStatus[st] > 1 {
+			parts[i] += " ×" + strconv.Itoa(s.byStatus[st])
+		}
+	}
+	return fmt.Sprintf("%d skipped: %s", s.n, strings.Join(parts, ", "))
 }
 
 // withAdded fills add_columns from the placeholder values.
