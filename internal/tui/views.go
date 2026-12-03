@@ -35,38 +35,42 @@ func (m Model) View() tea.View {
 	return v
 }
 
+// screen builds the footer once for the frame: m is a copy, so foot ends with it.
 func (m Model) screen() string {
+	m.foot = m.footer()
 	var body []string
-	switch {
-	case m.view == viewDetail:
+	switch m.view {
+	case viewDetail:
 		body = m.detailView()
-	default:
-		switch m.view {
-		case viewList:
-			body = m.listView()
-		case viewHistory:
-			body = m.historyView()
-		case viewRun:
-			body = m.runView()
-		case viewConns:
-			body = m.connsView()
-		case viewWizard:
-			if m.wiz != nil {
-				body = m.wiz.view(m.width, m.bodyHeight())
-			}
+	case viewList:
+		body = m.listView()
+	case viewHistory:
+		body = m.historyView()
+	case viewRun:
+		body = m.runView()
+	case viewConns:
+		body = m.connsView()
+	case viewWizard:
+		if m.wiz != nil {
+			body = m.wiz.view(m.width, m.bodyHeight())
+			m.foot = nil
+			m.foot = m.footer() // the wizard's view may have changed its footer
 		}
-		body = window(body, m.offset[m.view], m.bodyHeight(), m.view != viewRun && m.view != viewWizard)
 	}
-	if len(body) > m.bodyHeight() {
-		body = body[:m.bodyHeight()]
+	h := m.bodyHeight()
+	if m.view != viewDetail {
+		body = window(body, m.offset[m.view], h, m.view != viewRun && m.view != viewWizard)
 	}
-	for len(body) < m.bodyHeight() {
+	if len(body) > h {
+		body = body[:h]
+	}
+	for len(body) < h {
 		body = append(body, "")
 	}
 	for i, l := range body {
 		body[i] = ansi.Truncate(l, m.width, "…")
 	}
-	return m.ui.modals.View(strings.Join(append(append(m.header(), body...), m.footer()...), "\n"), m.width)
+	return m.ui.modals.View(strings.Join(append(append(m.header(), body...), m.foot...), "\n"), m.width)
 }
 
 // window keeps the first line (table header) and scrolls the rest.
@@ -158,6 +162,9 @@ func (m Model) daemonBadge() string {
 const statusFor = 4 * time.Second
 
 func (m Model) footer() []string {
+	if m.foot != nil {
+		return m.foot
+	}
 	var left, right string
 	recent := time.Since(m.statusAt) < statusFor && m.status.Text != ""
 	statusLine := func() string {
@@ -295,7 +302,7 @@ func (m Model) shortHelp() string {
 	case viewList:
 		return m.hints(mode, "rep.open", "open", "rep.new", "new", "rep.edit", "edit", "rep.duplicate", "duplicate", "rep.run", "run", "rep.run.detached", "run detached", "rep.plan", "dry run", "rep.toggle", "on/off", "rep.delete", "delete", "view.conns", "connections", "view.history", "history", "filter", "filter")
 	case viewDetail:
-		pairs := []string{"stream.edit", "edit", "stream.add", "add", "rep.run", "run", "rep.run.detached", "run detached", "rep.plan", "dry run", "stream.run", "run stream", "stream.run.detached", "stream detached", "stream.toggle", "on/off", "stream.delete", "delete", "stream.open", m.detailEnterWord(), "stream.preview", "preview", "stream.history", "history"}
+		pairs := []string{"stream.edit", "edit", "stream.add", "add", "stream.duplicate", "duplicate", "rep.run", "run", "rep.run.detached", "run detached", "rep.plan", "dry run", "stream.run", "run stream", "stream.run.detached", "stream detached", "stream.toggle", "on/off", "stream.delete", "delete", "stream.open", m.detailEnterWord(), "stream.preview", "preview", "stream.history", "history"}
 		if rep, ok := m.rep(m.repName); ok && rep.Running > 0 {
 			pairs = append(pairs, "rep.cancel", "cancel run", "rep.commit", "commit run")
 		}

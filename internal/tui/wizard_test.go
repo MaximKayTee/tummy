@@ -1461,3 +1461,73 @@ func TestAddColumnsPicker(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestDuplicateStream(t *testing.T) {
+	opts := testHome(t)
+	raw, _ := config.LoadConnectionsRaw(opts.Connections)
+	raw.Conn["API"] = &config.Conn{Type: "api", BaseURL: "http://127.0.0.1:1"}
+	config.WriteConnections(opts.Connections, raw)
+	os.WriteFile(filepath.Join(config.ReplicationsDir(opts.Home), "jp.toml"), []byte(`source = "API"
+target = "TGT"
+
+[streams.posts]
+path = "/posts"
+paginate = "page"
+page_param = "_page"
+page_size = 10
+select = ["id", "title"]
+primary_key = ["id"]
+mode = "incremental"
+`), 0o644)
+	conns, _ := config.LoadConnections(opts.Connections)
+	w, err := newDupStreamWizard(opts, conns, "jp", "posts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	feed(t, w, w.start())
+	if w.stream == nil || w.stream.get("name") != "posts_copy" || w.stream.get("path") != "/posts" {
+		t.Fatalf("form: %+v", w.stream)
+	}
+	w.stream.set("name", "posts")
+	if res := send(t, w, keySave); res == wizDone {
+		t.Fatal("saved under a taken name")
+	}
+	w.stream.set("name", "comments")
+	w.stream.set("path", "/comments")
+	if res := send(t, w, keySave); res != wizDone {
+		t.Fatalf("save: %q", w.stream.err)
+	}
+	r, err := config.LoadReplicationRaw(filepath.Join(config.ReplicationsDir(opts.Home), "jp.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := config.DraftOf(r)
+	if len(d.Streams) != 2 || d.Streams[0].Name != "posts" || d.Streams[0].Stream.Path != "/posts" {
+		t.Fatalf("original changed: %+v", d.Streams)
+	}
+	c := d.Streams[1]
+	if c.Name != "comments" || c.Stream.Path != "/comments" || c.Stream.PageParam != "_page" || c.Stream.PageSize != 10 ||
+		len(c.Stream.Select) != 2 || c.Stream.Mode != "incremental" || len(c.Stream.PrimaryKey) != 1 {
+		t.Fatalf("copy: %+v", c)
+	}
+
+	// A second copy of the same stream gets the next free name.
+	os.WriteFile(filepath.Join(config.ReplicationsDir(opts.Home), "two.toml"), []byte("source = \"API\"\ntarget = \"TGT\"\n\n[streams.a]\npath = \"/a\"\n\n[streams.a_copy]\npath = \"/b\"\n"), 0o644)
+	w2, err := newDupStreamWizard(opts, conns, "two", "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	feed(t, w2, w2.start())
+	if got := w2.stream.get("name"); got != "a_copy2" {
+		t.Fatalf("name %q", got)
+	}
+}
+
+func TestDetailDuplicateOpensTheForm(t *testing.T) {
+	m := loaded(t, testHome(t))
+	m = press(m, "enter", "j", "D") // alpha › copy
+	w, ok := m.wiz.(*repWizard)
+	if !ok || w.entry != entryDup || w.stream == nil || w.stream.get("name") == "" || w.editing != -1 {
+		t.Fatalf("D on a stream: %+v", m.wiz)
+	}
+}

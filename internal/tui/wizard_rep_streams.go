@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -154,6 +155,31 @@ func (w *repWizard) add() tea.Cmd {
 	return nil
 }
 
+// dup opens a new stream's form with the values of stream i under a free name. Settings
+// the form does not show (sql, columns, steps) come along.
+func (w *repWizard) dup(i int) tea.Cmd {
+	sd, ok := at(w.draft.Streams, i)
+	if !ok {
+		return nil
+	}
+	base := config.StreamDraft{Name: w.freeName(sd.Name), Stream: sd.Stream, Keys: slices.Clone(sd.Keys)}
+	w.editing, w.err, w.colsErr, w.dupBase = -1, "", "", &base
+	w.stream = w.streamForm(base, nil)
+	return w.stream.focus()
+}
+
+// freeName is name_copy, then name_copy2, name_copy3: the first no stream has.
+func (w *repWizard) freeName(name string) string {
+	taken := func(v string) bool {
+		return slices.ContainsFunc(w.draft.Streams, func(s config.StreamDraft) bool { return s.Name == v })
+	}
+	out := name + "_copy"
+	for n := 2; taken(out); n++ {
+		out = name + "_copy" + strconv.Itoa(n)
+	}
+	return out
+}
+
 // edit opens a stream's form, after reading the table's columns for a table stream.
 func (w *repWizard) edit(i int) tea.Cmd {
 	sd, ok := at(w.draft.Streams, i)
@@ -242,6 +268,8 @@ func (w *repWizard) formStream() (config.StreamDraft, bool) {
 	sd := config.StreamDraft{Stream: w.draft.Defaults}
 	if w.editing >= 0 && w.editing < len(w.draft.Streams) {
 		sd = w.draft.Streams[w.editing]
+	} else if w.dupBase != nil {
+		sd = *w.dupBase
 	}
 	sd.Stream = streamFromFields(w.stream, sd.Stream)
 	sd.Name = w.stream.get("name")

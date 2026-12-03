@@ -336,3 +336,67 @@ func TestPaletteInstallDaemon(t *testing.T) {
 		t.Fatalf("no confirm: %+v", m.ask)
 	}
 }
+
+func TestShiftedEnterAndBackspace(t *testing.T) {
+	shiftEnter := tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift | tea.ModNumLock}
+	shiftBack := tea.KeyPressMsg{Code: tea.KeyBackspace, Mod: tea.ModShift}
+	m := sendAll(t, loaded(t, testHome(t)), shiftEnter)
+	if m.view != viewDetail {
+		t.Fatal("shift+enter: open")
+	}
+	m = sendAll(t, m, shiftBack)
+	if m.view != viewList {
+		t.Fatal("shift+backspace: back")
+	}
+	m = sendAll(t, m, keyRunes("/"), keyRunes("a"), keyRunes("b"), shiftBack)
+	if got := m.filter.Value(); got != "a" {
+		t.Fatalf("shift+backspace in the filter: %q", got)
+	}
+	m = sendAll(t, loaded(t, withSettings(t, "[keys]\n\"shift+enter\" = \"view.history\"\n")), shiftEnter)
+	if m.status.IsErr || m.view != viewHistory {
+		t.Fatalf("shift+enter bound: view %d, status %+v", m.view, m.status)
+	}
+}
+
+func TestStatusHintsFollowOwnKeys(t *testing.T) {
+	m := loaded(t, withSettings(t, "[keys]\n\"X\" = \"rep.cancel\"\n\"x\" = \"\"\n"))
+	if got := m.hint(modeList, "rep.cancel", "cancel first"); got != "  X: cancel first" {
+		t.Errorf("own key: %q", got)
+	}
+	m = loaded(t, withSettings(t, "[keys]\n\"x\" = \"\"\n"))
+	if got := m.hint(modeList, "rep.cancel", "cancel first"); got != "" {
+		t.Errorf("unbound: %q", got)
+	}
+}
+
+func TestInstallDaemonAsksToReplace(t *testing.T) {
+	if !daemon.CanInstall() {
+		t.Skip("no systemctl")
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := loaded(t, testHome(t))
+	m.opts.ServeCommand = []string{"tummy", "serve"}
+	ask := func() string {
+		got := drain(t, m, func() tea.Msg { return actionMsg("daemon.install") })
+		if got.ask == nil {
+			t.Fatal("no confirm")
+		}
+		return got.ask.text
+	}
+	if text := ask(); !strings.HasPrefix(text, "install "+daemon.UnitName) {
+		t.Errorf("no unit: %q", text)
+	}
+	path, err := daemon.UnitPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	os.WriteFile(path, []byte("[Service]\nExecStart=/usr/bin/true\n"), 0o644)
+	if text := ask(); !strings.HasPrefix(text, "replace "+daemon.UnitName) {
+		t.Errorf("another unit there: %q", text)
+	}
+	os.WriteFile(path, []byte(daemon.Unit(m.opts.ServeCommand)), 0o644)
+	if text := ask(); !strings.HasPrefix(text, "install "+daemon.UnitName) {
+		t.Errorf("the same unit there: %q", text)
+	}
+}

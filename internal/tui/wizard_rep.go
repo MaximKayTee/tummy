@@ -109,6 +109,7 @@ const (
 	entryFull repEntry = iota // n or E on the list: every step
 	entryAdd                  // a on the detail view: add streams, review, save
 	entryEdit                 // E on a stream: its form, save
+	entryDup                  // D on a stream: a new stream's form with its values, save
 )
 
 type repWizard struct {
@@ -126,8 +127,9 @@ type repWizard struct {
 	defaultsFor srcKind // the source kind defaults was built for
 
 	cur        int
-	stream     *form // stream editor
-	editing    int   // stream being edited, -1 for new
+	stream     *form               // stream editor
+	editing    int                 // stream being edited, -1 for new
+	dupBase    *config.StreamDraft // D: the stream a new one starts from
 	pick       *picker
 	lastPick   *picker // add: the picker behind the review
 	beforePick *config.ReplicationDraft
@@ -223,6 +225,16 @@ func newEditStreamWizard(opts Options, conns *config.Connections, name, stream s
 	return w, nil
 }
 
+// newDupStreamWizard opens a new stream's form filled from stream, under a free name.
+func newDupStreamWizard(opts Options, conns *config.Connections, name, stream string) (*repWizard, error) {
+	w, err := newEditStreamWizard(opts, conns, name, stream)
+	if err != nil {
+		return nil, err
+	}
+	w.entry = entryDup
+	return w, nil
+}
+
 func (w *repWizard) connNames(apiToo bool) []string {
 	var out []string
 	for _, n := range w.conns.Names() {
@@ -267,6 +279,10 @@ func (w *repWizard) title() string {
 	case entryEdit:
 		if sd, ok := at(w.draft.Streams, w.cur); ok {
 			return "edit " + w.original + " › " + sd.Name
+		}
+	case entryDup:
+		if sd, ok := at(w.draft.Streams, w.cur); ok {
+			return "duplicate " + w.original + " › " + sd.Name
 		}
 	}
 	if w.original != "" {
@@ -407,6 +423,10 @@ func (w *repWizard) start() tea.Cmd {
 		w.step = stepStreams
 		cmd := w.enterStreams()
 		return tea.Batch(cmd, w.edit(w.cur))
+	case entryDup:
+		w.step = stepStreams
+		cmd := w.enterStreams()
+		return tea.Batch(cmd, w.dup(w.cur))
 	}
 	return w.basics.focus()
 }

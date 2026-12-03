@@ -26,8 +26,10 @@ github.com/BurntSushi/toml v1.6.0 h1:dRaEfpa2VI55EwlIW72hMRHdWouJeRF7TPYhI+AUQjk
 github.com/BurntSushi/toml v1.6.0/go.mod h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho=
 github.com/MakeNowJust/heredoc v1.0.0 h1:cXCdzVdstXyiTqTvfqk9SDHpKNjxuom+DOlyEeQ4pzQ=
 github.com/MakeNowJust/heredoc v1.0.0/go.mod h1:mG5amYoWBHf8vpLOuehzbGGw0EHxpZZ6lCpQ4fNJ8LE=
-github.com/MaximKayTee/gotuitools v0.0.0-20261117084745-d1671350c095 h1:j1T5COBfJgNWi7Qei6dfYON2ppOrSMhjHXpgqIwaHVA=
-github.com/MaximKayTee/gotuitools v0.0.0-20261117084745-d1671350c095/go.mod h1:AWSdxc6QeOe1GJfVjJSFsQahveH2cs1vfUFETrKTQ/M=
+github.com/MaximKayTee/gotuitools v0.0.0-20261121221448-ba20d3538509 h1:VkbUdwVg5sclxnq04OCSQEHGoPTGTQ6u/5Equypzm78=
+github.com/MaximKayTee/gotuitools v0.0.0-20261121221448-ba20d3538509/go.mod h1:GhQG+rFrVS0foXd1RZLOWjCmLbne0rEM61sTCkMmKhk=
+github.com/MaximKayTee/gotuitools v0.0.0-20261130200909-8dbf9ae25f2d h1:PBsPTNZc11d1FZrZ4MfJv/Mm0lbVlul0ZBN6sHdwYvY=
+github.com/MaximKayTee/gotuitools v0.0.0-20261130200909-8dbf9ae25f2d/go.mod h1:GhQG+rFrVS0foXd1RZLOWjCmLbne0rEM61sTCkMmKhk=
 github.com/atotto/clipboard v0.1.4 h1:EH0zSVneZPSuFR11BlR9YppQTVDbh5+16AmcJi4g1z4=
 github.com/atotto/clipboard v0.1.4/go.mod h1:ZY9tmq7sm5xIbd9bOK4onWV4S6X0u6GY7Vn0Yu86PYI=
 github.com/aymanbagabas/go-udiff v0.4.1 h1:OEIrQ8maEeDBXQDoGCbbTTXYJMYRCRO1fnodZ12Gv5o=

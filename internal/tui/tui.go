@@ -107,6 +107,7 @@ type Model struct {
 	statusAt time.Time
 	spin     spinner.Model
 	ui       *ui
+	foot     []string // the footer of the frame being drawn; nil outside screen
 
 	wiz     wizard
 	wizFrom view
@@ -163,6 +164,9 @@ func (m Model) tick() tea.Cmd {
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if k, ok := msg.(tea.KeyPressMsg); ok {
+		msg = m.unshifted(k)
+	}
 	if k, ok := msg.(tea.KeyPressMsg); ok && m.ui.modals.Len() > 0 && typedRunes(k) == "" && m.keyCommand(m.mode(), k) == "quit" {
 		m.ui.modals.CloseAll()
 		return m.handleKey(k)
@@ -501,6 +505,15 @@ func (m Model) editStream(rep, stream string) (tea.Model, tea.Cmd) {
 	return m.openWizard(w, err)
 }
 
+func (m Model) dupStream(rep, stream string) (tea.Model, tea.Cmd) {
+	conns, err := config.LoadConnections(m.opts.Connections)
+	if err != nil {
+		return m, status(err.Error(), true)
+	}
+	w, err := newDupStreamWizard(m.opts, conns, rep, stream)
+	return m.openWizard(w, err)
+}
+
 // deletedMsg reports a finished delete; the model refreshes on it.
 type deletedMsg statusMsg
 
@@ -644,7 +657,11 @@ func (m Model) act(name string) (next tea.Model, cmd tea.Cmd, ok bool) {
 		return m, tea.Batch(m.loadSnapshot(), m.loadRuns(m.repName, m.streamName)), true
 	case "daemon.install":
 		if m.can(name) {
-			m.ask = &confirm{text: "install " + daemon.UnitName + " for " + txt.Clean(shortHome(m.opts.Home)) + "? y/n", onYes: m.installDaemon}
+			verb := "install "
+			if daemon.Replaces(m.opts.ServeCommand) {
+				verb = "replace "
+			}
+			m.ask = &confirm{text: verb + daemon.UnitName + " for " + txt.Clean(shortHome(m.opts.Home)) + "? y/n", onYes: m.installDaemon}
 		}
 		return m, nil, true
 	case "up", "down", "page.up", "page.down":
@@ -857,9 +874,9 @@ func (m Model) actDetail(name string) (tea.Model, tea.Cmd, bool) {
 		case inFile:
 			return done(m, m.toggleStream(rep, stream))
 		case rep.fromPattern(stream):
-			return done(m, status(stream+": from a table pattern  d: exclude", true))
+			return done(m, status(stream+": from a table pattern"+m.hint(modeDetail, "stream.delete", "exclude"), true))
 		}
-		return done(m, status(stream+": not in "+rep.Name+".toml, run history only  d: forget", true))
+		return done(m, status(stream+": not in "+rep.Name+".toml, run history only"+m.hint(modeDetail, "stream.delete", "forget"), true))
 	case name == "stream.delete" && hasStream && stream != "*":
 		switch {
 		case rep.Err != "":
@@ -881,6 +898,11 @@ func (m Model) actDetail(name string) (tea.Model, tea.Cmd, bool) {
 			return done(m.editStream(rep.Name, stream))
 		}
 		return done(m.editRep(rep.Name))
+	case name == "stream.duplicate" && hasStream && rep.Err == "":
+		if !inFile {
+			return done(m, status(stream+": not in "+rep.Name+".toml", true))
+		}
+		return done(m.dupStream(rep.Name, stream))
 	case name == "stream.add" && rep.Err == "":
 		return done(m.addStream(rep.Name))
 	case name == "stream.preview" && hasStream:
@@ -898,7 +920,7 @@ func (m Model) actHistory(name string) (tea.Model, tea.Cmd, bool) {
 		return done(m.openRun(cur), nil)
 	case name == "run.forget" && ok:
 		if cur.Status == "running" {
-			return done(m, status("running  x: cancel first", true))
+			return done(m, status("running"+m.hint(modeList, "rep.cancel", "cancel first"), true))
 		}
 		m.ask = &confirm{text: "forget this run? y/n", onYes: func() tea.Cmd { return m.forgetRun(cur) }}
 		return done(m, nil)

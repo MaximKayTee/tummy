@@ -5,7 +5,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -35,20 +34,8 @@ func SettingsPath() string {
 	return filepath.Join(dir, "tummy", "config.toml")
 }
 
-// themeNames are the built-in themes and those in the theme directories.
-func themeNames() []string {
-	names := theme.BuiltIn()
-	for _, dir := range theme.Dirs("tummy") {
-		entries, _ := os.ReadDir(dir)
-		for _, e := range entries {
-			if n, ok := strings.CutSuffix(e.Name(), ".toml"); ok && !e.IsDir() {
-				names = append(names, n)
-			}
-		}
-	}
-	slices.Sort(names)
-	return slices.Compact(names)
-}
+// themeNames are the themes Find loads: built in, noctalia, and those in the theme directories.
+func themeNames() []string { return theme.Names(theme.Dirs("tummy")...) }
 
 // settingsHeader is the file's first comment.
 func settingsHeader() []string {

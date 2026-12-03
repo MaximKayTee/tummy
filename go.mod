@@ -9,7 +9,7 @@ require (
 	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.18.0
 	github.com/Azure/azure-sdk-for-go/sdk/azidentity v1.10.1
 	github.com/BurntSushi/toml v1.6.0
-	github.com/MaximKayTee/gotuitools v0.0.0-20261117084745-d1671350c095
+	github.com/MaximKayTee/gotuitools v0.0.0-20261130200909-8dbf9ae25f2d
 	github.com/charmbracelet/x/ansi v0.11.9
 	github.com/charmbracelet/x/exp/teatest/v2 v2.0.0-20261101151554-27ecf3e4d454
 	github.com/go-sql-driver/mysql v1.9.3

@@ -53,6 +53,16 @@ func unitQuote(a string) string {
 	return `"` + r.Replace(a) + `"`
 }
 
+// Replaces reports a unit file at UnitPath other than the one Install writes for cmd.
+func Replaces(cmd []string) bool {
+	path, err := UnitPath()
+	if err != nil {
+		return false
+	}
+	have, err := os.ReadFile(path)
+	return err == nil && string(have) != Unit(cmd)
+}
+
 // Install writes the user unit for cmd, enables and restarts it, and turns on lingering
 // so it runs without a login session.
 func Install(ctx context.Context, cmd []string) error {

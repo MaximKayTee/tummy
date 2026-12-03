@@ -2,7 +2,7 @@
 
 tummy copies tables between Postgres, MySQL, SQL Server and SQLite, and loads data from REST APIs and from CSV and xlsx files in Azure Blob Storage into them.
 
-Connections and replications are TOML files. `tummy serve` runs replications on a schedule; `tummy` on its own opens a terminal UI.
+`tummy` opens the terminal UI, where connections, replications and streams are made and edited. It stores them as TOML files. `tummy serve` runs replications on a schedule.
 
 ## Build
 
@@ -11,7 +11,11 @@ make install     # ~/.local/bin/tummy
 make check       # gofmt, vet, tests
 ```
 
+Without xlsx (no excelize download): `go build -tags noxlsx -o ~/.local/bin/tummy ./cmd/tummy`.
+
 ## Config
+
+Written by the UI. The files below are the reference for what it writes.
 
 Config lives in `~/.config/tummy/`: `connections.toml`, plus one file per replication in `replications/`. Run history goes in `~/.local/state/tummy/state.db`. Sample files are in `examples/`.
 
@@ -137,7 +141,7 @@ theme = "tummy"
 "H" = ""
 ```
 
-`theme`: `tummy`, built-in themes, or a Helix-format file in `~/.config/tummy/themes/` or Helix's themes directory; on a light terminal `<theme>-light` when there is one. `[keys]`: key = command, `""` frees the key; the file's header lists the commands.
+`theme`: `tummy`, built-in themes, or a Helix-format file in `~/.config/tummy/themes/` or `~/.config/gotuitools/themes/`; on a light terminal `<theme>-light` when there is one. `[keys]`: key = command, `""` frees the key; the file's header lists the commands.
 
 ## Running on a schedule
 
@@ -162,10 +166,12 @@ WantedBy=default.target
 systemctl --user enable --now tummy
 ```
 
+`I` on the replication list installs `tummy.service` for the config in use: unit written, enabled, started, lingering on.
+
 ## Development
 
 `make check` before a commit. Tests drive the TUI through its model (`internal/tui/*_test.go`), no terminal needed.
 
-Layout: `cmd/tummy` CLI, `internal/config` TOML, `internal/db` dialects, `internal/engine` runs, `internal/steps` transforms, `internal/api` REST sources, `internal/state` run history, `internal/daemon` scheduler, `internal/tui` screens.
+Layout: `cmd/tummy` CLI, `internal/config` TOML, `internal/db` dialects, `internal/engine` runs, `internal/steps` transforms, `internal/api` REST sources, `internal/blob` Azure Blob Storage, `internal/files` CSV and xlsx, `internal/state` run history, `internal/daemon` scheduler, `internal/tui` screens.
 
 `scripts/dev.sh` builds a sandbox in `.dev/` (local Postgres, seeded SQLite files, config) and opens the UI. Needs the `postgresql` package.

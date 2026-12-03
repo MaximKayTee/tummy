@@ -81,6 +81,7 @@ var actions = []action{
 	{name: "stream.open", title: "Open stream", group: "Streams", keys: on(enterKeys, modeDetail), help: "loaded data in the target; a failed stream: its run; a bookmark: its query"},
 	{name: "stream.preview", title: "Preview source", group: "Streams", keys: on("p", modeDetail), help: "source preview; steps there are not saved to the stream"},
 	{name: "stream.edit", title: "Edit stream", group: "Streams", keys: on("E", modeDetail), help: "edit the stream, else the replication; the stream's preview saves with ctrl+s"},
+	{name: "stream.duplicate", title: "Duplicate stream", group: "Streams", keys: on("D", modeDetail), help: "duplicate: a new stream with its settings"},
 	{name: "stream.add", title: "Add streams", group: "Streams", keys: on("a", modeDetail), help: "add tables or an endpoint"},
 	{name: "stream.toggle", title: "Stream on/off", group: "Streams", keys: on("e", modeDetail), help: "stream on/off; (replication): the replication"},
 	{name: "stream.delete", title: "Delete stream", group: "Streams", keys: on("d", modeDetail), help: "delete the stream or bookmark (y/n); from a table pattern: exclude it; run history only: forget the runs"},
@@ -239,6 +240,14 @@ func (m Model) hints(mode string, pairs ...string) string {
 	return helpLine(out...)
 }
 
+// hint is a command's key and label for a status line; "" when unbound.
+func (m Model) hint(mode, name, label string) string {
+	if k := m.keyFor(mode, name); k != "" {
+		return "  " + k + ": " + label
+	}
+	return ""
+}
+
 // openPalette lists the commands of the screen that can run now.
 func (m Model) openPalette() tea.Cmd {
 	mode := m.mode()
@@ -287,6 +296,8 @@ func (m Model) can(name string) bool {
 			return rep.Err == ""
 		case "stream.open", "stream.delete":
 			return onRow
+		case "stream.duplicate":
+			return stream && row.stream != "*" && rep.Err == ""
 		case "stream.preview", "stream.history":
 			return stream
 		case "stream.run", "stream.run.detached":
